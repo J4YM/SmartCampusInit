@@ -167,8 +167,7 @@ grant execute on function public.record_rfid_tap(text, text, timestamptz)
 -- ---------------------------------------------------------------------------
 -- 4. Seed the kiosk's own reader. Floor readers are registered by the school
 --    itself (IT Technician > Kiosk & Readers > Add Reader) — this script no
---    longer creates placeholder "Floor 1/2/3" readers. If an existing
---    database already has them, run remove_starter_floor_readers.sql.
+--    longer creates placeholder "Floor 1/2/3" readers.
 -- ---------------------------------------------------------------------------
 
 insert into public.rfid_readers (label, usb_serial, location, is_kiosk_reader)

@@ -1,5 +1,5 @@
 name: rfid_raw_input_windows
-description: "A new Flutter plugin project."
+description: Windows Raw Input plugin that reads RFID card taps from a specific USB keyboard-wedge reader.
 version: 0.0.1
 homepage:
 
