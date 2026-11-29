@@ -1,161 +1,183 @@
 # STI Baliuag — Integrated Attendance & Discipline Monitoring System
 
-A Flutter (web + Windows desktop) capstone project for STI College Baliuag,
-backed by Supabase (Postgres + Auth + Row Level Security). It ties together
-RFID-based campus attendance, discipline/violation tracking, an admin
-dashboard, and role-specific portals behind a single Microsoft (Azure AD)
-sign-in.
+An attendance and student-affairs platform built for STI College Baliuag. It
+combines RFID campus attendance, discipline and violation case management,
+guidance counseling with dropout-risk analytics, registrar records, and
+role-specific portals for staff, students, and parents.
 
-## What's in this repo
+Built with **Flutter** (web, Windows desktop, Android) on **Supabase**
+(Postgres, Auth, Row Level Security, Realtime, Edge Functions).
 
-The root app (`lib/`) is the shell: authentication, session/role routing, and
-an admin hub that opens each module. The modules themselves live as
-independent packages under `packages/`, wired to Supabase from the root app
-rather than depending on it directly.
+---
 
-| Package | Purpose |
+## Features
+
+| Role | What they can do |
 | --- | --- |
-| `login_module` | Sign-in screen UI (username/password + "Sign in with Microsoft"). |
-| `admin_dashboard` | Admin shell: System Overview, Student Directory, RFID Mapping, Staff Accounts, ML Thresholds, Notifications, Reports & Exports, Audit Logs. |
-| `rfid_management_module` | RFID card issuance UI used by the RFID Office to pre-register students and link card UIDs. |
-| `discipline_officer_module` | Discipline Officer dashboard: violation approval queue, Good Moral / clearance requests, student directory. |
-| `virtual_admission_slip` | Generated admission-slip view (QR-based gate/room admission). |
-| `kiosk_home` / `student_kiosk_module` | Kiosk-mode entry points for gate/room scanning and student self-service. |
+| **Administrator** | System overview, student directory, staff account approval and access control, RFID mapping, ML thresholds and model retraining, notifications, reports and exports, audit logs. |
+| **Registrar** | Student records, enrollment and grade imports, class schedules, curriculum management, RFID card issuance. |
+| **Scheduling Officer** | Uploads Confirmation of Faculty Loading and room schedule files. |
+| **Discipline Officer** | Violation approval queue, investigations, sanctions (with handbook-based suggestions and offense tiers), suspensions, parent meetings and notices, Good Moral certificate requests. |
+| **Guidance Counselor** | Dropout-risk analytics, referrals, investigations, counseling meetings and archives. |
+| **Teacher / Professor** | Class attendance, conduct reports, admission slips, suspended-student notices. |
+| **Security Personnel** | Security patrol, RFID management, attendance and violation logging. |
+| **IT Technician** | RFID management and reader-device configuration on a dedicated, locked-down workstation. |
+| **Student / Parent** | Attendance calendar, violation history and sanction status, notifications, meeting requests. |
 
-Supported roles (`app_role` in Postgres, `AppRole` in Dart): Admin, Student,
-Parent, Teacher, Registrar, Guidance Counselor, Discipline Officer, Security.
-Which modules a role can open is defined in `lib/modules/module_access.dart`.
+Role permissions are defined in [lib/modules/module_access.dart](lib/modules/module_access.dart)
+and enforced server-side by Postgres RLS policies.
+
+## Applications
+
+One codebase produces several deployable apps:
+
+| Entry point | App | Platform |
+| --- | --- | --- |
+| [lib/main.dart](lib/main.dart) | Main dashboard (all staff roles, students, parents) | Web, Windows, Android |
+| [lib/main_kiosk.dart](lib/main_kiosk.dart) | RFID gate kiosk + admission slips (no login) | Windows |
+| [lib/main_it_technician.dart](lib/main_it_technician.dart) | IT Technician workstation (IT role only) | Windows |
+| [lib/main_slip.dart](lib/main_slip.dart) | Public admission-slip lookup page (QR code target) | Web |
+| [attendance_display/](attendance_display/) | Entrance display showing the student who just tapped in | Windows |
 
 ## Authentication
 
-Two sign-in paths feed the same [`SessionController`](lib/app/session_controller.dart):
+- **Microsoft (Azure AD) sign-in**, restricted to `@baliuag.sti.edu.ph`
+  accounts. New users are classified by email pattern:
+  - `lastname.123456@…` → **Student**, approved immediately. On first
+    sign-in the student completes a short registration form, or claims a
+    record the RFID Office already pre-registered.
+  - `firstname.lastname@…` → **Staff**, created as pending. An
+    administrator assigns a role and approves the account.
+  - Any other address is rejected.
+- **Username/password** sign-in for staff and parent accounts, with login
+  lockout after repeated failures.
 
-1. **Microsoft (Azure AD) OAuth**, gated to `@baliuag.sti.edu.ph` accounts by
-   the `handle_new_auth_user` Postgres trigger
-   (`supabase/add_oauth_role_approval_schema.sql`), which classifies every
-   new sign-in by email pattern:
-   - `lastname.123456@baliuag.sti.edu.ph` → a **Student** profile, approved
-     immediately. Since a `students` row (course/year/section) can't be
-     inferred from an email address, first sign-in routes to
-     [`StudentRegistrationGatePage`](lib/ui/student_registration_gate_page.dart),
-     which either:
-     - shows a short registration form (name, course, year, section) that
-       creates the record — the student number itself is fixed server-side
-       from the verified school email, never taken from the form; or
-     - if the RFID Office already pre-registered that student number (see
-       below), prompts the student to **claim** that existing record instead
-       of creating a duplicate.
-     Either way, an RFID card is linked afterward by an admin from the RFID
-     Mapping page.
-   - `firstname.lastname@baliuag.sti.edu.ph` → a staff profile, created
-     `pending` with no role. An admin assigns a role and approves it from
-     the **Staff Accounts** page (`awaiting_approval_page.dart` is shown to
-     the staff member in the meantime).
-   - Anything else is rejected at sign-in.
-2. **Static demo accounts** (`lib/auth/static_demo_accounts.dart`) — fixed
-   username/password pairs, one per role, for local development and demos
-   without touching Supabase Auth at all.
-
-Separately, the **RFID Management module** pre-registers students via
-anonymous Supabase sign-ins (`StudentsRepository.create()`), so a student can
-have an RFID card and attendance record before ever signing in themselves —
-that's what the claim flow above reconciles once they do.
-
-See `supabase/add_student_self_registration_schema.sql` for the
-`complete_student_registration` / `claim_preregistered_student` RPCs behind
-this flow.
+Session and role routing live in
+[lib/app/session_controller.dart](lib/app/session_controller.dart).
 
 ## Getting started
 
-1. **Install dependencies**
+### Prerequisites
+
+- Flutter **3.24.5** (pinned in [.fvmrc](.fvmrc); the production web build
+  uses this version)
+- A Supabase project
+
+### 1. Install dependencies
+
+```bash
+flutter pub get
+```
+
+### 2. Configure environment
+
+Copy `.env.example` to `.env` and fill in your values:
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `SUPABASE_URL` | Yes | Supabase project URL |
+| `SUPABASE_ANON_KEY` | Yes | Supabase anon/public key (never the service-role key) |
+| `PROFILE_ROLE_STUDENT` | No | Student label in the `app_role` enum (default `Student`) |
+| `ML_API_BASE_URL` | No | Dropout-risk prediction service; without it the Guidance dashboard shows demo data |
+| `ML_RETRAIN_API_KEY` | No | Enables the Admin "Retrain Model" button |
+| `SLIP_BASE_URL` | No | Base URL for admission-slip QR codes; without it the QR is hidden |
+
+`.env` is bundled as an asset, so it must exist before running. For CI or
+release builds, the same keys can be passed with `--dart-define` or
+`--dart-define-from-file` (see `supabase_dart_defines.json.example`).
+
+### 3. Set up the database
+
+In the Supabase SQL Editor, apply:
+
+1. The base schema (`profiles`, `students`, `sections`, `student_violations`,
+   the `app_role` enum, `current_user_role()`).
+2. The schema migrations in `supabase/` (`add_*`, `change_*`, `fix_*`,
+   `keep_*`, `replace_*`, `reformat_*`, `reword_*`, `enable_*`), in the
+   order they were added. This prints that order:
 
    ```bash
-   flutter pub get
+   git log --diff-filter=A --format= --name-only --reverse -- supabase/ \
+     | grep -E '^supabase/(add|change|fix|keep|replace|reformat|reword|enable)_[^/]*\.sql$' \
+     | awk '!seen[$0]++' | while read f; do [ -f "$f" ] && echo "$f"; done
    ```
 
-2. **Configure Supabase**
+3. `supabase/seed_*.sql` and `supabase/rls_*.sql`.
 
-   Copy `.env.example` to `.env` in the project root and fill in your
-   project's values (anon/public key only — never a service role key in a
-   client app):
+Deploy the Edge Functions in [supabase/functions/](supabase/functions/)
+(`send-email`, `send-sms`) for email and SMS notifications, or use
+`supabase/setup_email_resend_direct.sql` to send email straight from
+Postgres instead.
 
-   ```
-   SUPABASE_URL=https://your-project.supabase.co
-   SUPABASE_ANON_KEY=your-anon-key
-   PROFILE_ROLE_STUDENT=Student
-   ```
+Staff accounts with a real Supabase login can be created from
+`supabase/create_real_accounts.template.sql` (copy it into the git-ignored
+`supabase/local/` folder and set the passwords first).
 
-   `.env` is bundled as a web asset (see `pubspec.yaml`), so it must exist
-   before `flutter run -d chrome`. `--dart-define` / `--dart-define-from-file`
-   (see `supabase_dart_defines.json.example`) work as an alternative for CI
-   or desktop builds.
+Other SQL folders:
 
-3. **Apply the database schema**
+| Folder | Contents |
+| --- | --- |
+| `supabase/populating/` | Idempotent mock data (students, attendance, violations, staff) for a development database |
+| `supabase/demo/` | Demo-day preparation: reset to a baseline, seed activity, ML retrain labels |
+| `supabase/maintenance/` | Destructive reset and cleanup scripts (clear today's attendance, remove a batch upload, reset schedule imports). Read each file's header before running. |
 
-   Run the SQL files in `supabase/` against your Supabase project (SQL
-   Editor → paste → Run), in this order:
+### 4. Run
 
-   1. Your base schema for `profiles`, `students`, `sections`,
-      `parent_student_links`, `student_violations`, the `app_role` enum, and
-      `current_user_role()` (created directly in the Supabase dashboard for
-      this project; not versioned here yet).
-   2. `add_oauth_role_approval_schema.sql` — Microsoft OAuth classification,
-      staff approval queue, RFID card linking.
-   3. `add_admin_dashboard_schema.sql` — staff profile fields + `audit_logs`.
-   4. `add_discipline_officer_schema.sql`, `add_good_moral_requests_schema.sql`
-      — Discipline Officer dashboard fields and the Good Moral request queue.
-   5. `add_student_self_registration_schema.sql` — student self-registration
-      + "claim my record" RPCs.
-   6. `seed_sections.sql`, `rls_sections_select.sql`,
-      `rls_student_self_insert.sql`, `rls_students_list_anon.sql`,
-      `rls_discipline_demo_anon.sql` — section seed data and the RLS
-      policies the RFID/admin/Discipline Officer modules need. The last one
-      specifically covers `student_violations`/`good_moral_requests`/
-      `handbook_offenses`/`profiles` for the static demo accounts (see
-      `lib/auth/static_demo_accounts.dart`), which never establish a real
-      Supabase session — without it, those tables look empty in the DO
-      Dashboard and Admin Overview even when populated, since the
-      role-gated policies on them key off `auth.uid()`.
+```bash
+flutter run -d chrome                             # main app (web)
+flutter run -d windows                            # main app (desktop)
+flutter run -d windows -t lib/main_kiosk.dart     # kiosk
+```
 
-   Then, optionally, `supabase/populating/populate_mock_data.sql` and
-   `supabase/populating/populate_violations_and_good_moral.sql` to fill the
-   dashboards with sample data for development (see below).
+## Building and deployment
 
-4. **Run the app**
+| Target | How |
+| --- | --- |
+| **Web** (Netlify) | [netlify.toml](netlify.toml) runs [scripts/netlify_build.sh](scripts/netlify_build.sh), which builds the main app and the slip-lookup app. Set the environment variables above in Netlify's build settings. |
+| **Windows** | `flutter build windows --release`, then package with the Inno Setup scripts in [windows/installer/](windows/installer/) (dashboard, kiosk, IT Technician). The attendance display has its own installer in `attendance_display/windows/installer/`. |
+| **Android** | [scripts/build_android_release.sh](scripts/build_android_release.sh) builds a signed, view-only APK for students, parents, and professors (requires `android/key.properties`). |
 
-   ```bash
-   flutter run -d chrome    # web (recommended for this layout)
-   flutter run -d windows   # Windows desktop, if enabled in your SDK
-   ```
+## Testing
 
-## Sample / mock data for development
+```bash
+flutter test                                  # Dart unit and widget tests
+```
 
-`supabase/populating/populate_mock_data.sql` seeds a self-contained batch of
-realistic-looking data — a few hundred students across all four programs and
-year levels, sections, staff accounts (approved and pending), RFID gate scan
-history, violations, Good Moral requests, and audit log entries — so every
-dashboard has something to render without waiting on real enrollment or
-hardware. It's idempotent (safe to re-run) and tags every row it creates so
-it can be identified/cleaned up later; see the comments at the top of the
-file for details and adjust any column names there to match your actual
-`student_violations` schema if it differs.
+SQL assertions for the migrations live in `supabase/test_*.sql` and run in
+the Supabase SQL Editor against a development database.
 
-## Deployment
+## Project structure
 
-`netlify.toml` + `scripts/netlify_build.sh` build the Flutter web target for
-Netlify. Set `SUPABASE_URL` / `SUPABASE_ANON_KEY` (and optionally
-`PROFILE_ROLE_STUDENT`) as Netlify build environment variables.
+```
+lib/                 Root app: entry points, auth, session, routing, repositories
+  app/               Session state, persistence, notifications
+  auth/              Roles, sign-in, login lockout
+  data/              Supabase repositories and import pipelines
+  ui/                Connected pages that wire packages to Supabase
+packages/            Feature modules (UI only, no Supabase dependency)
+attendance_display/  Standalone entrance-display app
+supabase/            SQL migrations, RLS policies, seeds, tests, Edge Functions
+scripts/             Build scripts and sample-file generators
+sample_data/         Sample upload files (enrollment, faculty loading, curriculum)
+windows/installer/   Windows installer scripts
+```
 
-## Project layout
+### Packages
 
-- `lib/main.dart` — app entry point, theme, Supabase initialization, and
-  post-login routing per role.
-- `lib/app/session_controller.dart` — auth/session state machine (signed
-  out, awaiting staff approval, awaiting student setup, signed in).
-- `lib/data/`, `lib/models/` — Supabase repositories and row models shared
-  across the root app's connected pages.
-- `lib/ui/admin/*_connected_page.dart` — wires the presentation-only pages
-  in `packages/admin_dashboard` to Supabase via those repositories.
-- `packages/*` — independently runnable/demoable UI packages (see table
-  above).
-- `supabase/` — SQL schema migrations, RLS policies, and seed/mock data.
+| Package | Purpose |
+| --- | --- |
+| `login_module` | Sign-in screen |
+| `dashboard_layout` | Shared page framing for all dashboards |
+| `admin_dashboard` | Administrator dashboard |
+| `registrar_module` | Registrar dashboard |
+| `scheduling_officer_module` | Scheduling Officer dashboard |
+| `discipline_officer_module` | Discipline Officer dashboard |
+| `guidance_counselor_module` | Guidance Counselor dashboard |
+| `professor_module` | Teacher/Professor dashboard |
+| `student_portal_module` | Student portal |
+| `parent_portal_module` | Parent portal |
+| `rfid_management_module` | RFID card issuance and student pre-registration |
+| `virtual_admission_slip` | Admission slip view |
+| `kiosk_home`, `student_kiosk_module` | Kiosk screens |
+| `kiosk_offline` | Offline cache, tap rules, and sync outbox for the kiosk |
+| `rfid_raw_input_windows` | Windows Raw Input plugin for RFID readers |

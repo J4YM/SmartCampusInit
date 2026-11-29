@@ -8,7 +8,7 @@
 //
 // The Instructor: name ("Ramon Villanueva") matches the demo professor's
 // actual seeded profile (supabase/add_professor_module_schema.sql —
-// first_name "Ramon", last_name "Villanueva", set by supabase/make_demo_professor_real.sql) exactly, so
+// first_name "Ramon", last_name "Villanueva", set by supabase/demo/make_demo_professor_real.sql) exactly, so
 // ScheduleImportRepository.resolveProfessorId's full-name match resolves
 // it with no extra setup. The Section ("BSIT 2A") already exists via
 // supabase/seed_sections.sql. The Subject ("Human Computer Interaction")

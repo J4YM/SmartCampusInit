@@ -94,8 +94,7 @@ where p.role = 'Parent'
 -- enrollments/grades reference students WITHOUT on delete cascade
 -- (add_subjects_enrollments_schema.sql / add_grades_schema.sql) — deleting
 -- students first would fail with a foreign-key violation if either has a
--- row for one of them. Matches delete_mock_student_batch_upload.sql's own
--- reasoning.
+-- row for one of them.
 delete from public.enrollments where student_id in (select id from _todays_student_ids);
 delete from public.grades where student_id in (select id from _todays_student_ids);
 
@@ -103,8 +102,8 @@ delete from public.grades where student_id in (select id from _todays_student_id
 -- control (no tracked CREATE TABLE for either), so their delete behavior
 -- can't be verified from the codebase — deleting explicitly here is a
 -- safety net in case either lacks cascade, same reasoning
--- delete_mock_student_batch_upload.sql / reset_schedule_import_test_data.sql
--- use for other untracked tables. In practice brand-new, same-day
+-- reset_schedule_import_test_data.sql uses for other untracked tables.
+-- In practice brand-new, same-day
 -- students have no violations yet, so this is a no-op most of the time.
 delete from public.student_violations where student_id in (select id from _todays_student_ids);
 delete from public.parent_student_links where student_id in (select id from _todays_student_ids);

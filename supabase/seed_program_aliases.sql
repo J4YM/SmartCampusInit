@@ -11,8 +11,8 @@
 --
 -- Mappings below are the ones confirmed to actually matter right now —
 -- both spellings already have real sections live for each. ("BSA",
--- "BSPsych", "BSCS", "BSEd" from delete_mock_student_batch_upload.sql's
--- own comment are NOT real STI Baliuag programs — deliberately not
+-- "BSPsych", "BSCS", "BSEd", used by an old mock enrollment upload,
+-- are NOT real STI Baliuag programs — deliberately not
 -- seeded here.) Add more rows the same way if another abbreviation turns
 -- up a mismatch later.
 --
